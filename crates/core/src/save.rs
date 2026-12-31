@@ -133,6 +133,19 @@ fn write_page_contents(doc: &Document, inc: &mut IncrementalDocument) -> Result<
         let mut resources = inherited(pdf, page, b"Resources")
             .map(resolve)
             .unwrap_or_default();
+        // Ressourcen aus aufgelösten Formular-XObjects ergänzen.
+        for (category, entries) in pc.resources.iter().flat_map(|r| r.iter()) {
+            let Ok((_, Object::Dictionary(entries))) = pdf.dereference(entries) else {
+                continue; // z. B. /ProcSet
+            };
+            let mut dict = resources.get(category).map(resolve).unwrap_or_default();
+            for (name, value) in entries.iter() {
+                if !dict.has(name) {
+                    dict.set(name.clone(), value.clone());
+                }
+            }
+            resources.set(category.clone(), dict);
+        }
         let mut images = Vec::new();
         for (name, img) in &pc.images {
             let mut stream = img.image.clone();

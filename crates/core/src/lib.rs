@@ -21,6 +21,7 @@ mod form_save;
 pub mod geometry;
 pub mod image_codec;
 pub mod image_edit;
+mod inline_forms;
 pub mod ocr_layer;
 pub mod outline;
 pub mod page_export;

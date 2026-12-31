@@ -41,6 +41,9 @@ pub struct PageContent {
     pub fonts: ExtraFonts,
     /// Neue Bilder (Ressourcenname -> Bild-XObject).
     pub images: content::ExtraImages,
+    /// Ressourcen, wenn sie von denen der Seite abweichen (aufgelöste Formular-XObjects,
+    /// siehe `inline_forms`). `None` = Ressourcen der Seite.
+    pub resources: Option<lopdf::Dictionary>,
     /// Alter Inhalt steht in `q … Q`: Dahinter gilt wieder der normale Benutzerraum.
     pub isolated: bool,
     /// Änderungsstempel (0 = Inhalt aus der Datei); siehe `Model::content_epoch`.
@@ -445,10 +448,35 @@ impl Document {
                     .into(),
             ));
         }
-        Ok(PageContent {
+        if let Some(c) = self.cached_content(page) {
+            return Ok(c);
+        }
+        let mut pc = PageContent {
             content: content::page_content_bytes(self.pdf(), page)?,
             ..PageContent::default()
-        })
+        };
+        // Text in Formular-XObjects wie normalen Seitentext behandeln.
+        if crate::inline_forms::has_forms(self.pdf(), page) {
+            if let Some((content, resources)) =
+                crate::inline_forms::inline_page(self.pdf(), page, &pc.content)
+            {
+                pc.content = content;
+                pc.resources = Some(resources);
+            }
+            self.cache_content(page, &pc);
+        }
+        Ok(pc)
+    }
+
+    /// Ressourcen zum Inhalt `pc` der Seite.
+    pub(crate) fn content_resources<'a>(
+        &'a self,
+        page: ObjectId,
+        pc: &'a PageContent,
+    ) -> Option<&'a lopdf::Dictionary> {
+        pc.resources
+            .as_ref()
+            .or_else(|| content::page_resources(self.pdf(), page))
     }
 
     pub(crate) fn interpret_content<'a>(
@@ -460,7 +488,7 @@ impl Document {
         Ok(content::interpret_with(
             self.pdf(),
             ops,
-            content::page_resources(self.pdf(), page),
+            self.content_resources(page, pc),
             Matrix::IDENTITY,
             Some(&pc.fonts),
             Some(&pc.images),
@@ -472,7 +500,7 @@ impl Document {
         let pc = self.page_content(page_idx)?;
         let page = self.page(page_idx)?.object_id;
         let it = self.interpret_content(page, &pc)?;
-        let resources = content::page_resources(self.pdf(), page);
+        let resources = self.content_resources(page, &pc);
         let is_fallback = |name: &[u8]| {
             pc.fonts.contains_key(name)
                 || content::load_font(self.pdf(), resources, None, name)
@@ -513,7 +541,7 @@ impl Document {
         new_text: &str,
     ) -> Result<PageContent> {
         let pdf = self.pdf();
-        let resources = content::page_resources(pdf, page);
+        let resources = self.content_resources(page, before);
         let it = self.interpret_content(page, before)?;
         let shows: Vec<&TextShow> = block
             .ops

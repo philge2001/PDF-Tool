@@ -223,7 +223,7 @@ fn set_matrix(ops: &mut Vec<Operation>, op: usize, old: &Matrix, new: &Matrix) -
 
 /// Freier Ressourcenname für ein neues Bild.
 fn free_image_name(doc: &Document, pc: &PageContent, page: lopdf::ObjectId) -> Vec<u8> {
-    let resources = crate::content::page_resources(doc.pdf(), page);
+    let resources = doc.content_resources(page, pc);
     let taken = |n: &[u8]| {
         pc.images.contains_key(n)
             || resources
@@ -245,7 +245,7 @@ impl Document {
         let page = self.page(page_idx)?.object_id;
         let it = self.interpret_content(page, &pc)?;
         let pdf = self.pdf();
-        let resources = crate::content::page_resources(pdf, page);
+        let resources = self.content_resources(page, &pc);
         // Pixelgröße eines Bild-XObjects aus Ressourcen.
         let pixels_of = |res: Option<&lopdf::Dictionary>, name: &[u8]| -> Option<(u32, u32)> {
             if let Some(new) = pc.images.get(name) {
@@ -370,7 +370,13 @@ impl Document {
             .cloned()
             .ok_or_else(|| CoreError::Other("Bild passt nicht zum Seiteninhalt.".into()))?;
         let mut pdf = self.snapshot_pdf()?;
-        let resources = crate::content::page_resources(&pdf, info.object_id)
+        // Unveränderte Seite mit aufgelösten Formularen: Deren Ressourcen stehen (noch) nicht
+        // in der Momentaufnahme.
+        let resources = pc
+            .resources
+            .as_ref()
+            .filter(|_| !self.content_changed(info.object_id))
+            .or_else(|| crate::content::page_resources(&pdf, info.object_id))
             .cloned()
             .unwrap_or_default();
 

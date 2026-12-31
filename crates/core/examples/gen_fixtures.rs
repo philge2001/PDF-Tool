@@ -638,6 +638,81 @@ fn content_mix(path: &Path) {
     b.finish(path);
 }
 
+/// Text in Formular-XObjects, wie ihn z. B. iText für Rechnungen schreibt.
+///
+/// Seite 1: nur `/Xf1 Do`; darin Text, ein Bild und ein verschachteltes Formular (halb so groß).
+/// Seite 2: dasselbe /Xf1, verschoben, neben eigenem Text; /F1 ist hier eine andere Schrift.
+/// Seite 3: Formular mit Transparenzgruppe (wird nicht aufgelöst).
+fn form_text(path: &Path) {
+    let mut b = Builder::new();
+    let font = b.font_id;
+    let courier = b.doc.add_object(dictionary! {
+        "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Courier",
+        "Encoding" => "WinAnsiEncoding",
+    });
+    let image = b.doc.add_object(Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Image", "Width" => 2, "Height" => 2,
+            "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8,
+        },
+        vec![0x00, 0x55, 0xAA, 0xCC],
+    ));
+    let form = |doc: &mut Document, extra: Dictionary, xobjects: Dictionary, ops: &str| {
+        let mut dict = dictionary! {
+            "Type" => "XObject", "Subtype" => "Form",
+            "BBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+            "Resources" => dictionary! {
+                "Font" => dictionary! { "F1" => font }, "XObject" => xobjects,
+            },
+        };
+        for (k, v) in extra.iter() {
+            dict.set(k.clone(), v.clone());
+        }
+        doc.add_object(Stream::new(dict, ops.as_bytes().to_vec()))
+    };
+    let half: Vec<Object> = [0.5, 0.0, 0.0, 0.5, 0.0, 0.0].map(Object::Real).to_vec();
+    let inner = form(
+        &mut b.doc,
+        dictionary! { "Matrix" => half },
+        Dictionary::new(),
+        "BT /F1 20 Tf 144 1000 Td (Verschachtelt) Tj ET",
+    );
+    let outer = form(
+        &mut b.doc,
+        Dictionary::new(),
+        dictionary! { "Im1" => image, "Fm1" => inner },
+        "q 0.9 1 0.9 rg 60 690 300 40 re f Q\n\
+         BT /F1 12 Tf 1 0 0 1 72 700 Tm (Rechnung Nummer 4711) Tj ET\n\
+         BT /F1 12 Tf 1 0 0 1 72 600 Tm (Gesamtpreis) Tj ET\n\
+         q 40 0 0 40 400 690 cm /Im1 Do Q\n/Fm1 Do",
+    );
+    let group = form(
+        &mut b.doc,
+        dictionary! { "Group" => dictionary! { "S" => "Transparency" } },
+        Dictionary::new(),
+        "BT /F1 12 Tf 72 700 Td (Mit Transparenzgruppe) Tj ET",
+    );
+    b.raw_page(
+        A4,
+        b"q 1 0 0 1 0 0 cm /Xf1 Do Q\n".to_vec(),
+        dictionary! { "XObject" => dictionary! { "Xf1" => outer } },
+    );
+    b.raw_page(
+        A4,
+        b"BT /F1 12 Tf 72 760 Td (Eigener Text) Tj ET\nq 1 0 0 1 0 -100 cm /Xf1 Do Q\n".to_vec(),
+        dictionary! {
+            "Font" => dictionary! { "F1" => courier },
+            "XObject" => dictionary! { "Xf1" => outer },
+        },
+    );
+    b.raw_page(
+        A4,
+        b"/Xf1 Do".to_vec(),
+        dictionary! { "XObject" => dictionary! { "Xf1" => group } },
+    );
+    b.finish(path);
+}
+
 /// Alles, was "Dokument bereinigen" finden und entfernen soll: Dokumentinfo, XMP, JavaScript
 /// (Öffnen-Aktion + Namensbaum), eingebettete Datei, ausgeblendete Ebene, Kommentar,
 /// Formularwert.
@@ -1213,6 +1288,7 @@ fn main() {
     nested_tree(&dir.join("nested_tree.pdf"));
     form(&dir.join("form.pdf"));
     content_mix(&dir.join("content_mix.pdf"));
+    form_text(&dir.join("form_text.pdf"));
     sanitize(&dir.join("sanitize.pdf"));
     scan(&dir.join("scan.pdf"));
     photo(&dir.join("photo.pdf"));

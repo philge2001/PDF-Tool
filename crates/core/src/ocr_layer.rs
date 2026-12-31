@@ -123,7 +123,7 @@ impl Document {
             after.content = Content { operations: ops }.encode()?;
         }
         isolate(&mut after);
-        let resources = crate::content::page_resources(self.pdf(), info.object_id);
+        let resources = self.content_resources(info.object_id, before);
         let name = fallback_name(&after, resources, self.pdf());
         let sub = after.fonts.entry(name.clone()).or_default();
 
