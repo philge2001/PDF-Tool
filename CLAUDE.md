@@ -192,6 +192,10 @@ PDFTOOL_PDFIUM_PATH=/pfad/zu/pdfium/lib cargo run -p pdftool-app -- datei.pdf
   30 % Sicherheit werden verworfen; CJK ist nicht eingebaut (Noto Sans ohne CJK). Der Tesseract-Build lädt beim ersten
   Mal Quellen von github.com (im Container gesperrt: Quellen per `git clone` nach `~/.tesseract-rs/third_party/`,
   `eng`/`tur` aus tessdata_best per raw.githubusercontent.com nach `~/.tesseract-rs/tessdata/`).
+- Text in Formular-XObjects (z. B. Rechnungen aus iText) wird zum Bearbeiten in den Seiteninhalt aufgelöst
+  (`core::inline_forms`, Fixture `form_text.pdf`), in die Datei kommt das erst mit einer Änderung der Seite. Nicht
+  aufgelöst: Formulare mit /Group, /OC, /StructParent(s), /MCID, Default-Farbräumen, verschobenen Mustern oder
+  unausgeglichenem q/Q – deren Text bleibt nicht bearbeitbar.
 - Bilder bearbeiten: nur Bilder direkt im Seiteninhalt (nicht in Formular-XObjects); Zeichenreihenfolge bleibt;
   PNG-Farbprofile/Gamma werden ignoriert.
 - Formularfelder im Overlay mit egui-Schrift; eigene Erscheinungsbilder von Kontrollkästchen/Optionsfeldern

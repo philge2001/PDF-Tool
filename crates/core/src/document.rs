@@ -90,6 +90,9 @@ pub struct Document {
     imported_fields: HashMap<ObjectId, FormField>,
     /// Stempel der bearbeiteten Seiteninhalte, wie sie in der Datei stehen.
     saved_content: HashMap<ObjectId, u64>,
+    /// Inhalte unbearbeiteter Seiten mit Formular-XObjects (Zwischenspeicher, gültig für
+    /// `pdf`): Das Auflösen ist zu teuer für jeden Aufruf. `Mutex`, weil Lesezugriffe (`&self`) ihn füllen.
+    content_cache: std::sync::Mutex<HashMap<ObjectId, crate::text_edit::PageContent>>,
     /// Passwortschutz (verschlüsselte Datei bzw. neu gesetzter Schutz). `bytes` und `pdf` sind
     /// immer Klartext; verschlüsselt wird erst beim Schreiben der Datei.
     security: Option<crate::security::Security>,
@@ -152,6 +155,7 @@ impl Document {
             imported: HashMap::new(),
             imported_fields: HashMap::new(),
             saved_content: HashMap::new(),
+            content_cache: Default::default(),
             security,
             saved_properties: Default::default(),
             saved_alts: Default::default(),
@@ -439,6 +443,18 @@ impl Document {
             .is_some_and(|c| self.saved_content.get(&page) != Some(&c.stamp))
     }
 
+    /// Zwischengespeicherter Inhalt einer unbearbeiteten Seite.
+    pub(crate) fn cached_content(&self, page: ObjectId) -> Option<crate::text_edit::PageContent> {
+        self.content_cache.lock().ok()?.get(&page).cloned()
+    }
+
+    /// Merkt sich den Inhalt einer unbearbeiteten Seite.
+    pub(crate) fn cache_content(&self, page: ObjectId, pc: &crate::text_edit::PageContent) {
+        if let Ok(mut cache) = self.content_cache.lock() {
+            cache.insert(page, pc.clone());
+        }
+    }
+
     pub(crate) fn imported(&self) -> impl Iterator<Item = &Annotation> {
         self.imported.values()
     }
@@ -514,6 +530,7 @@ impl Document {
     /// Übernimmt den gespeicherten Stand: neue Bytes, neue Objektnummern, "nicht geändert".
     fn after_save(&mut self, out: save::SaveOutput) -> Result<()> {
         self.pdf = lopdf::Document::load_mem(&out.bytes)?;
+        self.content_cache = Default::default();
         self.bytes = Arc::new(out.bytes);
         for (id, object_id, name, modified) in out.written {
             if let Some(a) = self.model.annotations.get(id) {
@@ -548,6 +565,8 @@ impl Document {
         // Aus dem Modell nehmen, damit sie beim nächsten Speichern nicht erneut angehängt werden.
         for pc in self.model.page_content.values_mut() {
             pc.images.clear();
+            // Ebenso die Ressourcen aufgelöster Formulare.
+            pc.resources = None;
         }
         self.saved_properties = self.model.properties.clone();
         self.saved_alts = self.model.alt_texts.clone();

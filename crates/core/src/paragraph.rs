@@ -472,7 +472,7 @@ impl Document {
             ));
         }
         let it = self.interpret_content(page, &pc)?;
-        let resources = crate::content::page_resources(self.pdf(), page);
+        let resources = self.content_resources(page, &pc);
         let mut resolver = Resolver::new(self.pdf(), resources, &it, &pc);
         let style_of = |t: &TextShow, resolver: &mut Resolver| -> TextStyle {
             let m = t.matrix.0;
@@ -628,7 +628,7 @@ impl Document {
         isolate(&mut after);
 
         // 2) Neu setzen (Geometrie der ersten Zeile; Hochstellung bleibt weg).
-        let resources = crate::content::page_resources(self.pdf(), page);
+        let resources = self.content_resources(page, &before);
         let line_factor = if para.size_on_page > 0.0 {
             para.line_height / para.size_on_page
         } else {
@@ -675,7 +675,7 @@ impl Document {
         let it = self.interpret_content(page, &before)?;
         let mut after = before.clone();
         isolate(&mut after);
-        let resources = crate::content::page_resources(self.pdf(), page);
+        let resources = self.content_resources(page, &before);
         let mut resolver = Resolver::new(self.pdf(), resources, &it, &before);
         let layout = Layout {
             origin,

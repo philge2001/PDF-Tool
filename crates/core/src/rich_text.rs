@@ -737,7 +737,10 @@ impl Document {
         if let Some(f) = pc.as_ref().and_then(|pc| pc.fonts.get(resource)) {
             return f.font().family.clone();
         }
-        let res = content::page_resources(self.pdf(), page);
+        let res = match &pc {
+            Some(pc) => self.content_resources(page, pc),
+            None => content::page_resources(self.pdf(), page),
+        };
         let f = content::load_font(self.pdf(), res, None, resource);
         let b = f.base_font.as_bytes();
         let name = if b.len() > 7 && b[6] == b'+' {
