@@ -109,6 +109,42 @@ fn permissions_only_and_removing_protection() {
 }
 
 #[test]
+fn remove_restrictions_without_owner_password() {
+    // Eingeschränkt, ohne Benutzerpasswort: öffnet ohne Nachfrage, Speichern zunächst gesperrt.
+    let path = protected("restrict", "", READ_ONLY);
+    let mut doc = Document::open(&path).unwrap();
+    let sec = doc.security().unwrap();
+    assert!(
+        !sec.owner_known && !sec.can_save(),
+        "ohne Besitzerpasswort gesperrt"
+    );
+
+    // Einschränkungen entfernen – ohne das Besitzerpasswort zu kennen.
+    assert!(doc.remove_restrictions());
+    assert!(doc.security().is_none());
+    assert!(doc.is_dirty());
+
+    // Danach lässt sich der (vorher gelesene) Inhalt ändern und unverschlüsselt speichern.
+    let b = doc.text_blocks(0).unwrap()[0].clone();
+    doc.edit_text_block(0, &b, "Frei").unwrap();
+    let out = tmp("restrict2");
+    doc.save_as(&out).unwrap();
+    let raw = std::fs::read(&out).unwrap();
+    assert!(
+        !raw.windows(8).any(|w| w == b"/Encrypt"),
+        "ohne Verschlüsselung"
+    );
+
+    let reopened = Document::open(&out).unwrap();
+    assert!(reopened.security().is_none(), "kein Schutz mehr");
+    assert_eq!(first_text(&reopened), "Frei");
+
+    // Ein bereits ungeschütztes Dokument hat keine Einschränkungen zu entfernen.
+    let mut plain = fixture("text_two_pages.pdf");
+    assert!(!plain.remove_restrictions());
+}
+
+#[test]
 fn unrestricted_document_can_be_saved_with_user_password() {
     let path = protected("free", "geheim", Permissions::ALL);
     let mut doc = Document::open_with_password(&path, Some("geheim")).unwrap();

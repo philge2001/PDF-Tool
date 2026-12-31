@@ -243,6 +243,30 @@ impl Document {
         Ok(())
     }
 
+    /// Entfernt die Berechtigungseinschränkungen eines Dokuments, das sich öffnen lässt,
+    /// **ohne** das Besitzerpasswort. Beim nächsten Speichern wird die Datei unverschlüsselt
+    /// und ohne Einschränkungen geschrieben.
+    ///
+    /// PDF-Berechtigungen (Drucken, Kopieren, Ändern) sind kein kryptografischer Schutz,
+    /// sondern eine Vorgabe für Programme – beim Öffnen liegt der Inhalt bereits im Klartext
+    /// vor (PDF Tool arbeitet intern ohnehin darauf, siehe `security`). Das Entfernen
+    /// entspricht `qpdf --decrypt`.
+    ///
+    /// Für Dateien, die sich ohne Passwort gar nicht öffnen lassen (Benutzerpasswort), ist dies
+    /// nicht gedacht: Dort verlangt bereits das Öffnen das richtige Passwort.
+    ///
+    /// Gibt `true` zurück, wenn ein Schutz bestand und entfernt wurde.
+    pub fn remove_restrictions(&mut self) -> bool {
+        if self.security.is_none() {
+            return false;
+        }
+        // Ohne `Security` wird die interne Klartext-Fassung beim Speichern unverändert
+        // geschrieben – ohne Verschlüsselung und ohne Berechtigungs-Bits.
+        self.security = None;
+        self.history.mark_unsaved();
+        true
+    }
+
     /// Übernimmt den Schutz eines anderen Dokuments (z. B. für eine neu geschriebene Fassung).
     pub fn inherit_security(&mut self, other: &Document) {
         self.security = other.security.clone();
