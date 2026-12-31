@@ -163,7 +163,11 @@ PDFTOOL_PDFIUM_PATH=/pfad/zu/pdfium/lib cargo run -p pdftool-app -- datei.pdf
 - Dokumente werden im UI-Thread geladen (lopdf); sehr große Dateien (> 100 MB) blockieren kurz.
 - Verschlüsselung: Gespeichert wird immer komplett neu (verschlüsselt), nicht inkrementell – Signaturen werden
   dabei ungültig (Warnung im Dialog). Neuer Schutz nur als AES-256; Zertifikats-Verschlüsselung (/PubSec) fehlt.
-  Ohne Besitzerpasswort bleiben Berechtigungen beim Speichern unverändert.
+  Ohne Besitzerpasswort bleiben Berechtigungen beim Speichern unverändert – es sei denn, man entfernt die
+  Einschränkungen im Dialog „Sicherheit“ („Einschränkungen entfernen“, `Document::remove_restrictions`): Die
+  Datei wird dann unverschlüsselt und ohne Beschränkungen geschrieben (wie `qpdf --decrypt`). Berechtigungen
+  sind kein kryptografischer Schutz; das gilt nur für Dateien, die sich ohne Passwort öffnen lassen (ein
+  Benutzerpasswort zum Öffnen verlangt weiterhin das richtige Passwort).
 - Barrierefreiheit: Die Prüfung ist eine Auswahl wichtiger PDF/UA-Punkte (keine vollständige Validierung, z. B.
   keine Kontrastprüfung, keine Prüfung der Überschriften-Hierarchie). Automatisches Taggen ist heuristisch:
   Lesereihenfolge = Reihenfolge im Content-Stream, Überschriften nur über die Schriftgröße, keine Listen/Tabellen,

@@ -182,6 +182,7 @@ impl PdfToolApp {
         };
         let mut open = true;
         let mut action: Option<Option<Protection>> = None;
+        let mut unlock_restrictions = false;
         egui::Window::new("Sicherheit")
             .open(&mut open)
             .collapsible(false)
@@ -225,6 +226,24 @@ impl PdfToolApp {
                             });
                             if let Some(e) = &dlg.error {
                                 ui.colored_label(ui.visuals().error_fg_color, e);
+                            }
+                            ui.add_space(10.0);
+                            ui.separator();
+                            ui.label("Oder die Einschränkungen entfernen – ohne Besitzerpasswort:");
+                            ui.weak(
+                                "PDF-Berechtigungen (Drucken, Kopieren, Ändern) sind eine Vorgabe \
+                                 für Programme, kein kryptografischer Schutz. Der Inhalt ist \
+                                 bereits lesbar; „Entfernen“ schreibt die Datei beim nächsten \
+                                 Speichern ohne Einschränkungen (wie qpdf --decrypt).",
+                            );
+                            if d.doc.has_signatures() {
+                                ui.colored_label(
+                                    ui.visuals().warn_fg_color,
+                                    "Achtung: Vorhandene Signaturen werden dabei ungültig.",
+                                );
+                            }
+                            if ui.button("Einschränkungen entfernen").clicked() {
+                                unlock_restrictions = true;
                             }
                             return;
                         }
@@ -288,6 +307,17 @@ impl PdfToolApp {
                 ui.weak("Wirksam beim nächsten Speichern (Strg+S).");
             });
         if !open {
+            self.security_dialog = None;
+            return;
+        }
+        if unlock_restrictions {
+            if d.doc.remove_restrictions() {
+                self.info = Some(
+                    "Einschränkungen entfernt – beim nächsten Speichern (Strg+S) wird die Datei \
+                     ohne Schutz geschrieben."
+                        .into(),
+                );
+            }
             self.security_dialog = None;
             return;
         }
